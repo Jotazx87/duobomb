@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DETONA DUO // Protocolo de Desarme Cooperativo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            tactical: {
+              bg: '#090b0e',
+              panel: '#11151c',
+              card: '#161b24',
+              border: '#252d3a',
+              amber: '#f59e0b',
+              red: '#ef4444',
+              emerald: '#10b981',
+              cyan: '#06b6d4'
+            }
+          },
+          animation: {
+            'pulse-fast': 'pulse 0.8s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'shake': 'shake 0.4s cubic-bezier(.36,.07,.19,.97) both',
+          },
+          keyframes: {
+            shake: {
+              '10%, 90%': { transform: 'translate3d(-2px, 0, 0)' },
+              '20%, 80%': { transform: 'translate3d(4px, 0, 0)' },
+              '30%, 50%, 70%': { transform: 'translate3d(-6px, 0, 0)' },
+              '40%, 60%': { transform: 'translate3d(6px, 0, 0)' }
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #090b0e;
+      color: #f1f5f9;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.07) 0%, transparent 55%),
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1016;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #283244;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4963;
+    }
+
+    .digital-display {
+      text-shadow: 0 0 14px rgba(239, 68, 68, 0.65);
+    }
+
+    .wire-shadow {
+      filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.65));
+    }
+
+    .btn-3d {
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .btn-3d:active {
+      transform: translateY(4px);
+    }
+
+    .scanline {
+      background: linear-gradient(
+        to bottom,
+        rgba(255,255,255,0),
+        rgba(255,255,255,0) 50%,
+        rgba(0,0,0,0.22) 50%,
+        rgba(0,0,0,0.22)
+      );
+      background-size: 100% 4px;
+    }
+
+    @keyframes panic-pulse {
+      0%, 100% { box-shadow: inset 0 0 0px rgba(239, 68, 68, 0); }
+      50% { box-shadow: inset 0 0 48px rgba(239, 68, 68, 0.32); }
+    }
+
+    .panic-mode {
+      animation: panic-pulse 0.85s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body id="app-body" class="min-h-screen flex flex-col antialiased selection:bg-amber-500 selection:text-black">
+
+  <!-- Toast / Message Box -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- Top Navbar -->
+  <header class="border-b border-slate-800/80 bg-[#0c0f15]/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-red-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <svg class="w-6 h-6 text-slate-950" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold tracking-wider text-base sm:text-lg text-white">DETONA <span class="text-amber-500">DUO</span></h1>
+            <span class="hidden sm:inline-block text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">CO-OP TÁTICO</span>
+          </div>
+          <p class="text-[11px] text-slate-400 font-mono">PROTOCOLO DE DESARME // v2.5</p>
+        </div>
+      </div>
+
+      <!-- User Status Pill & Audio Toggle -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button id="btn-sound-toggle" type="button" title="Alternar Efeitos Sonoros" class="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-300 transition">
+          <svg id="icon-sound-on" class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <svg id="icon-sound-off" class="w-5 h-5 text-slate-500 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+        </button>
+
+        <div id="nav-user-badge" class="hidden items-center gap-2.5 bg-slate-900 border border-slate-800 pl-2 pr-3 py-1.5 rounded-full">
+          <img id="nav-avatar" src="" alt="Avatar" class="w-7 h-7 rounded-full object-cover border border-amber-500/50 bg-slate-800" />
+          <span id="nav-nick" class="text-xs font-semibold text-slate-200 max-w-[110px] truncate">Agente</span>
+        </div>
+
+        <button id="btn-leave-room" type="button" class="hidden text-xs font-mono uppercase px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 transition">
+          Sair da Sala
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN APP CONTAINER -->
+  <main class="flex-1 flex flex-col max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- ========================================================= -->
+    <!-- VIEW 0: TELA DE CARREGAMENTO TÁTICO                       -->
+    <!-- ========================================================= -->
+    <section id="view-loading" class="hidden flex-1 flex flex-col items-center justify-center py-8">
+      <div class="w-full max-w-md bg-[#11151c] border border-slate-800 rounded-3xl p-8 text-center shadow-2xl relative overflow-hidden">
+        <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 via-red-500 to-emerald-500"></div>
+
+        <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 mx-auto flex items-center justify-center mb-5 relative">
+          <div class="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
+        </div>
+
+        <span class="text-[11px] font-mono uppercase tracking-widest text-amber-400">PROTOCOLO DE CONEXÃO</span>
+        <h2 id="loading-title" class="text-xl font-extrabold text-white mt-1">Sincronizando Canal Tático...</h2>
+        <p id="loading-subtitle" class="text-xs font-mono text-slate-400 mt-2">Estabelecendo link seguro entre os agentes</p>
+
+        <div class="mt-6 w-full h-2.5 bg-[#090b0e] border border-slate-800 rounded-full overflow-hidden">
+          <div id="loading-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 rounded-full transition-all duration-300" style="width: 15%"></div>
+        </div>
+        <span id="loading-percent" class="block text-[11px] font-mono text-slate-500 mt-2">15%</span>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: ABA DE INÍCIO (PERFIL + NICK + CRIAR/ENTRAR)      -->
+    <!-- ========================================================= -->
+    <section id="view-home" class="flex-1 flex flex-col items-center justify-center py-4">
+      <div class="w-full max-w-xl bg-[#11151c] border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+        <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 via-red-500 to-emerald-500"></div>
+
+        <div class="text-center mb-6">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono bg-slate-800/90 text-amber-400 border border-slate-700 mb-3">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+            SISTEMA OPERACIONAL PRONTO
+          </span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Prepare-se para desarmar</h2>
+          <p class="text-sm text-slate-400 mt-1.5 max-w-md mx-auto">
+            Um vê a bomba, o outro lê o manual. Comunicação rápida pelo rádio tático antes que o cronômetro zere.
+          </p>
+        </div>
+
+        <!-- Perfil Card -->
+        <div class="bg-[#161b24] border border-slate-800/90 rounded-2xl p-4 sm:p-5 mb-6">
+          <div class="flex flex-col sm:flex-row items-center gap-4">
+            <div class="relative group">
+              <img id="home-avatar-preview" src="https://api.dicebear.com/9.x/bottts-neutral/svg?seed=DetonaDuo&backgroundColor=1e293b" alt="Foto de Perfil" class="w-20 h-20 rounded-2xl object-cover border-2 border-amber-500/60 shadow-lg bg-slate-800" />
+            </div>
+
+            <div class="flex-1 w-full">
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="input-nickname" class="text-xs font-mono uppercase tracking-wider text-slate-400">Seu Codinome no Rádio</label>
+                <span class="text-[11px] font-mono text-slate-500">Perfil do Agente</span>
+              </div>
+              <input
+                id="input-nickname"
+                type="text"
+                maxlength="22"
+                class="w-full px-4 py-2.5 rounded-xl bg-[#0d1016] border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none text-white font-semibold transition"
+              />
+
+              <div class="mt-3 flex flex-wrap items-center gap-2">
+                <button id="btn-reroll-avatar" type="button" title="Gerar outro avatar aleatório" class="flex-1 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-mono font-bold transition">
+                  🎲 Avatar
+                </button>
+                <label for="input-avatar-file" title="Escolher foto do dispositivo" class="flex-1 text-center cursor-pointer px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-mono font-bold transition">
+                  📷 Foto
+                </label>
+                <input id="input-avatar-file" type="file" accept="image/*" class="hidden" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ações: Criar Grupo vs Entrar em Grupo -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Criar Sala -->
+          <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+            <div>
+              <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-bold mb-2.5">
+                +
+              </div>
+              <h3 class="font-bold text-white text-base">Criar Novo Grupo</h3>
+              <p class="text-xs text-slate-400 mt-1">Gere um código de 4 dígitos para convidar sua dupla.</p>
+            </div>
+            <button id="btn-create-room" type="button" class="mt-4 w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs tracking-wide uppercase shadow-lg shadow-amber-500/20 transition">
+              Criar Sala
+            </button>
+          </div>
+
+          <!-- Entrar em Sala -->
+          <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+            <div>
+              <div class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center font-bold mb-2.5">
+                #
+              </div>
+              <h3 class="font-bold text-white text-base">Entrar em Grupo</h3>
+              <p class="text-xs text-slate-400 mt-1">Digite o código de 4 dígitos enviado pela sua dupla.</p>
+            </div>
+            <div class="mt-4 flex gap-2">
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="4"
+                class="w-24 px-3 py-2.5 rounded-xl bg-[#0d1016] border border-slate-700 focus:border-cyan-500 outline-none text-center font-mono font-extrabold text-sm uppercase tracking-widest text-white"
+              />
+              <button id="btn-join-room" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs tracking-wide uppercase shadow-lg shadow-cyan-500/20 transition">
+                Entrar
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: LOBBY DA SALA (ESCOLHA DE PAPEL + DIFICULDADE)    -->
+    <!-- ========================================================= -->
+    <section id="view-lobby" class="hidden flex-1 flex flex-col items-center justify-center py-4">
+      <div class="w-full max-w-3xl bg-[#11151c] border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
+        <!-- Cabeçalho do Lobby com Código Copiável & Streak -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono uppercase tracking-wider text-amber-400">SALA DE PREPARAÇÃO</span>
+              <span id="lobby-streak-badge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                🔥 0 Desarmes Seguidos
+              </span>
+            </div>
+            <h2 class="text-2xl font-extrabold text-white mt-0.5">Escolha sua Função na Missão</h2>
+            <p class="text-xs text-slate-400 mt-1">Cada jogador assume um papel exclusivo antes de iniciar.</p>
+          </div>
+
+          <div class="flex items-center gap-2 bg-[#161b24] border border-slate-700 px-4 py-2.5 rounded-2xl">
+            <div>
+              <span id="lobby-net-status" class="block text-[10px] font-mono text-emerald-400">● REDE P2P ONLINE</span>
+              <span id="lobby-room-code" class="font-mono font-extrabold text-xl tracking-widest text-amber-400">----</span>
+            </div>
+            <button id="btn-copy-code" type="button" class="ml-2 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-mono font-bold text-white border border-slate-600 transition">
+              Copiar
+            </button>
+          </div>
+        </div>
+
+        <!-- Seletor de Dificuldade / Tempo -->
+        <div class="mt-5 bg-[#161b24] border border-slate-800 rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <span class="text-xs font-mono uppercase tracking-wider text-slate-300">Nível de Risco & Cronômetro</span>
+            <span id="difficulty-desc" class="text-[11px] font-mono text-slate-400">5 módulos completos com tempo confortável</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button type="button" data-diff="treino" class="diff-btn py-2.5 px-3 rounded-xl border-2 border-emerald-500 bg-emerald-500/15 text-left transition">
+              <span class="block text-xs font-extrabold text-emerald-300">🟢 TREINO</span>
+              <span class="block text-[11px] font-mono text-slate-300 mt-0.5">05:00 min</span>
+            </button>
+            <button type="button" data-diff="padrao" class="diff-btn py-2.5 px-3 rounded-xl border-2 border-slate-800 bg-[#0d1016] hover:border-slate-700 text-left transition">
+              <span class="block text-xs font-extrabold text-amber-300">🟡 PADRÃO</span>
+              <span class="block text-[11px] font-mono text-slate-400 mt-0.5">03:30 min</span>
+            </button>
+            <button type="button" data-diff="caos" class="diff-btn py-2.5 px-3 rounded-xl border-2 border-slate-800 bg-[#0d1016] hover:border-slate-700 text-left transition">
+              <span class="block text-xs font-extrabold text-red-400">🔴 MODO CAOS</span>
+              <span class="block text-[11px] font-mono text-slate-400 mt-0.5">02:00 min</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Seleção de Papéis (Desarmador vs Leitor) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-6">
+          <!-- Papel 1: Desarmador -->
+          <button id="btn-select-defuser" type="button" class="text-left bg-[#161b24] hover:bg-[#1a202b] border-2 border-slate-800 rounded-2xl p-5 transition flex flex-col justify-between group cursor-pointer">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-3xl">💣</span>
+                <span id="badge-role-defuser" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">DISPONÍVEL</span>
+              </div>
+              <h3 class="text-lg font-extrabold text-white group-hover:text-red-400 transition">O Desarmador</h3>
+              <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                Você vê a bomba, o cronômetro, os fios e os botões. Descreva o que vê pelo rádio e execute os cortes!
+              </p>
+            </div>
+            <div id="defuser-occupant" class="mt-4 pt-3 border-t border-slate-800/80 flex items-center gap-2 text-xs text-slate-500 font-mono">
+              <span>Ninguém selecionou ainda</span>
+            </div>
+          </button>
+
+          <!-- Papel 2: Leitor -->
+          <button id="btn-select-reader" type="button" class="text-left bg-[#161b24] hover:bg-[#1a202b] border-2 border-slate-800 rounded-2xl p-5 transition flex flex-col justify-between group cursor-pointer">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-3xl">📖</span>
+                <span id="badge-role-reader" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">DISPONÍVEL</span>
+              </div>
+              <h3 class="text-lg font-extrabold text-white group-hover:text-emerald-400 transition">O Leitor (Manual)</h3>
+              <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                Você NÃO vê a bomba, mas tem acesso exclusivo ao Manual Tático. Guie sua dupla passo a passo!
+              </p>
+            </div>
+            <div id="reader-occupant" class="mt-4 pt-3 border-t border-slate-800/80 flex items-center gap-2 text-xs text-slate-500 font-mono">
+              <span>Ninguém selecionou ainda</span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Jogadores Conectados -->
+        <div class="mb-6">
+          <h4 class="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2.5">
+            Agentes na Sala (<span id="lobby-player-count">1</span>/2)
+          </h4>
+          <div id="lobby-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Rodapé Lobby: Sair da Sala & Iniciar Missão -->
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">
+          <div class="flex items-center gap-3 w-full sm:w-auto">
+            <button id="btn-lobby-leave-room" type="button" class="px-4 py-3 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-mono font-bold text-xs uppercase transition shrink-0">
+              ← Sair da Sala
+            </button>
+            <p id="lobby-hint" class="text-xs text-slate-400">
+              Escolha se você será o Desarmador ou o Leitor para liberar a missão.
+            </p>
+          </div>
+          <button id="btn-start-game" type="button" disabled class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-extrabold text-sm tracking-wide uppercase shadow-lg transition shrink-0">
+            Iniciar Missão
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 3: GAMEPLAY (BOMBA OU MANUAL + RÁDIO EM TEMPO REAL)  -->
+    <!-- ========================================================= -->
+    <section id="view-game" class="hidden flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- COLUNA ESQUERDA (8 cols): ÁREA DO DESARMADOR OU DO LEITOR -->
+      <div class="lg:col-span-8 flex flex-col gap-4">
+        <!-- Barra de Status da Partida -->
+        <div class="bg-[#11151c] border border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span id="game-role-pill" class="px-3 py-1 rounded-lg font-mono text-xs font-bold uppercase bg-red-500/15 text-red-400 border border-red-500/30">
+              💣 DESARMADOR
+            </span>
+            <span class="text-xs font-mono text-slate-400">SALA: <strong id="game-room-code" class="text-white">----</strong></span>
+          </div>
+
+          <!-- Progresso dos Módulos & Strikes -->
+          <div class="flex items-center gap-4">
+            <div class="flex items-center gap-1.5" title="Módulos Desarmados">
+              <span class="text-[10px] font-mono text-slate-400 mr-1">MÓDULOS:</span>
+              <span id="prog-mod-0" class="w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-600"></span>
+              <span id="prog-mod-1" class="w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-600"></span>
+              <span id="prog-mod-2" class="w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-600"></span>
+              <span id="prog-mod-3" class="w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-600"></span>
+              <span id="prog-mod-4" class="w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-600"></span>
+            </div>
+
+            <div class="flex items-center gap-1" title="Erros Permitidos">
+              <span class="text-[10px] font-mono text-slate-400 mr-1">ERROS:</span>
+              <span id="strike-0" class="w-5 h-5 rounded flex items-center justify-center font-mono text-xs font-bold bg-slate-900 border border-slate-700 text-slate-600">X</span>
+              <span id="strike-1" class="w-5 h-5 rounded flex items-center justify-center font-mono text-xs font-bold bg-slate-900 border border-slate-700 text-slate-600">X</span>
+              <span id="strike-2" class="w-5 h-5 rounded flex items-center justify-center font-mono text-xs font-bold bg-slate-900 border border-slate-700 text-slate-600">X</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- WORKSPACE A: VISÃO DO DESARMADOR (A BOMBA INTERATIVA)   -->
+        <!-- ======================================================= -->
+        <div id="defuser-workspace">
+          <div id="bomb-casing" class="bg-[#11151c] border-2 border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
+            <!-- Topo da Bomba: Cronômetro + Edgework -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 pb-5 border-b border-slate-800 items-center">
+              <!-- Relógio Digital -->
+              <div class="md:col-span-5 bg-[#07090c] border-2 border-slate-800 rounded-2xl p-4 text-center relative overflow-hidden">
+                <div class="scanline absolute inset-0 pointer-events-none"></div>
+                <span class="block text-[10px] font-mono uppercase tracking-widest text-slate-500 mb-1">DETONAÇÃO EM</span>
+                <div id="bomb-timer" class="digital-display font-mono font-extrabold text-4xl sm:text-5xl text-red-500 tracking-wider">
+                  05:00
+                </div>
+              </div>
+
+              <!-- Edgework -->
+              <div class="md:col-span-7 grid grid-cols-3 gap-2.5">
+                <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
+                  <span class="text-[10px] font-mono text-slate-400">SERIAL</span>
+                  <span id="bomb-serial" class="font-mono font-extrabold text-sm sm:text-base text-amber-400 mt-1">XK7-92</span>
+                </div>
+
+                <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
+                  <span id="bomb-batteries-text" class="text-[10px] font-mono text-slate-400">2 Pilhas AA</span>
+                  <div id="bomb-batteries-visual" class="flex items-center gap-1.5 mt-2"></div>
+                </div>
+
+                <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
+                  <div class="flex items-center justify-between">
+                    <span id="bomb-indicator-label" class="font-mono font-extrabold text-xs text-white">FRK</span>
+                    <span id="bomb-indicator-led" class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+                  </div>
+                  <span id="bomb-indicator-state" class="text-[10px] font-mono text-amber-400 mt-1">ACESO</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Grid dos 5 Módulos da Bomba -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-5">
+              <!-- MÓDULO 01: FIOS -->
+              <div class="bg-[#0d1016] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-mono font-bold text-slate-300">01 // FIOS</span>
+                  <span id="led-mod-0" class="w-4 h-4 rounded-full bg-slate-800 border-2 border-slate-600"></span>
+                </div>
+                <div id="wires-container" class="flex flex-col gap-1.5 my-auto"></div>
+                <p class="text-[10px] font-mono text-slate-500 mt-3 text-center">Clique no fio para cortar</p>
+              </div>
+
+              <!-- MÓDULO 02: O BOTÃO -->
+              <div class="bg-[#0d1016] border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-between">
+                <div class="w-full flex items-center justify-between mb-3">
+                  <span class="text-xs font-mono font-bold text-slate-300">02 // BOTÃO</span>
+                  <span id="led-mod-1" class="w-4 h-4 rounded-full bg-slate-800 border-2 border-slate-600"></span>
+                </div>
+
+                <div class="my-2 flex flex-col items-center gap-3">
+                  <button id="bomb-big-button" type="button" class="btn-3d w-28 h-28 rounded-full border-4 bg-blue-600 text-white border-blue-900 shadow-xl flex items-center justify-center font-extrabold text-xs tracking-widest uppercase">
+                    ABORTAR
+                  </button>
+                  <div class="flex flex-col items-center gap-1">
+                    <span class="text-[9px] font-mono text-slate-500">FAIXA LED</span>
+                    <div id="button-strip-led" class="h-3.5 w-24 rounded-full bg-slate-800 transition-all duration-150"></div>
+                  </div>
+                </div>
+
+                <p class="text-[10px] font-mono text-slate-500 mt-2 text-center">Clique ou segure conforme manual</p>
+              </div>
+
+              <!-- MÓDULO 03: TECLADO DE SÍMBOLOS -->
+              <div class="bg-[#0d1016] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-mono font-bold text-slate-300">03 // SÍMBOLOS</span>
+                  <span id="led-mod-2" class="w-4 h-4 rounded-full bg-slate-800 border-2 border-slate-600"></span>
+                </div>
+
+                <div id="keypad-grid" class="grid grid-cols-2 gap-2.5 my-auto"></div>
+
+                <p class="text-[10px] font-mono text-slate-500 mt-3 text-center">Pressione na ordem correta</p>
+              </div>
+
+              <!-- MÓDULO 04: SENHA COFRE -->
+              <div class="md:col-span-2 bg-[#0d1016] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-mono font-bold text-slate-300">04 // SENHA COFRE</span>
+                  <span id="led-mod-3" class="w-4 h-4 rounded-full bg-slate-800 border-2 border-slate-600"></span>
+                </div>
+
+                <div id="password-wheels-container" class="grid grid-cols-5 gap-2 my-auto"></div>
+
+                <div class="mt-3 flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-mono text-slate-500">Gire as 5 colunas e confirme</span>
+                  <button id="btn-submit-password" type="button" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono font-extrabold text-xs uppercase transition">
+                    CONFIRMAR SENHA
+                  </button>
+                </div>
+              </div>
+
+              <!-- MÓDULO 05: FREQUÊNCIA MORSE -->
+              <div class="bg-[#0d1016] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-mono font-bold text-slate-300">05 // MORSE</span>
+                  <span id="led-mod-4" class="w-4 h-4 rounded-full bg-slate-800 border-2 border-slate-600"></span>
+                </div>
+
+                <!-- Luz Morse Piscando -->
+                <div class="flex flex-col items-center justify-center my-2 bg-[#161b24] border border-slate-800 rounded-xl py-2.5 px-2">
+                  <div id="morse-led-lamp" class="w-10 h-4 rounded-full bg-slate-800 border border-slate-700 transition-all duration-75"></div>
+                  <span id="morse-visual-hint" class="text-[10px] font-mono text-slate-400 mt-1.5 tracking-widest">SINAL ATIVO</span>
+                </div>
+
+                <!-- Seletor de Frequência MHz -->
+                <div class="flex items-center justify-between gap-1 bg-[#161b24] border border-slate-800 rounded-xl px-2 py-1.5">
+                  <button id="btn-freq-prev" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">◀</button>
+                  <span id="morse-freq-display" class="font-mono font-extrabold text-xs text-cyan-400">3.505 MHz</span>
+                  <button id="btn-freq-next" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">▶</button>
+                </div>
+
+                <button id="btn-tx-morse" type="button" class="mt-2 w-full py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-extrabold text-xs uppercase transition">
+                  TX FREQUÊNCIA
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- WORKSPACE B: VISÃO DO LEITOR (MANUAL TÁTICO OFICIAL)    -->
+        <!-- ======================================================= -->
+        <div id="reader-workspace" class="hidden bg-[#11151c] border-2 border-emerald-500/30 rounded-3xl p-5 sm:p-6 shadow-2xl">
+          <!-- Banner de Alerta de Pânico no Leitor -->
+          <div id="reader-panic-banner" class="hidden mb-4 px-4 py-2.5 rounded-2xl bg-red-500/20 border border-red-500/60 text-red-200 font-mono text-xs font-bold flex items-center justify-between animate-pulse">
+            <span>⚠️ ALERTA CRÍTICO: MENOS DE 30 SEGUNDOS RESTANTES!</span>
+            <span id="reader-panic-timer" class="text-sm font-extrabold text-red-400">00:30</span>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+            <div>
+              <span class="text-[11px] font-mono text-emerald-400 uppercase">DOCUMENTO CONFIDENCIAL</span>
+              <h3 class="text-lg font-extrabold text-white">Manual de Desarme Tático</h3>
+            </div>
+
+            <!-- Abas do Manual -->
+            <div class="flex flex-wrap items-center gap-1 bg-[#0d1016] p-1 rounded-xl border border-slate-800">
+              <button type="button" data-tab="wires" class="manual-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition">
+                01. Fios
+              </button>
+              <button type="button" data-tab="button" class="manual-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">
+                02. Botão
+              </button>
+              <button type="button" data-tab="symbols" class="manual-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">
+                03. Símbolos
+              </button>
+              <button type="button" data-tab="password" class="manual-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">
+                04. Senha
+              </button>
+              <button type="button" data-tab="morse" class="manual-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">
+                05. Morse
+              </button>
+            </div>
+          </div>
+
+          <!-- Painel 1: Regras dos Fios -->
+          <div id="manual-panel-wires" class="manual-panel mt-4 space-y-3 text-xs leading-relaxed">
+            <p class="text-slate-300">Pergunte quantos fios existem (4, 5 ou 6) e suas cores de cima para baixo:</p>
+
+            <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
+              <h4 class="font-mono font-bold text-amber-400">SE HOUVER 4 FIOS:</h4>
+              <ul class="list-disc list-inside text-slate-300 space-y-1">
+                <li>Mais de 1 fio <strong>Vermelho</strong> E último dígito do Serial for <strong>ÍMPAR</strong> → corte o <strong>último fio Vermelho</strong>.</li>
+                <li>Senão, se o último fio for <strong>Amarelo</strong> E não houver fios Vermelhos → corte o <strong>1º fio</strong>.</li>
+                <li>Senão, se houver exatamente 1 fio <strong>Azul</strong> → corte o <strong>1º fio</strong>.</li>
+                <li>Senão, se houver mais de 1 fio <strong>Amarelo</strong> → corte o <strong>4º (último) fio</strong>.</li>
+                <li>Caso contrário → corte o <strong>2º fio</strong>.</li>
+              </ul>
+            </div>
+
+            <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
+              <h4 class="font-mono font-bold text-amber-400">SE HOUVER 5 FIOS:</h4>
+              <ul class="list-disc list-inside text-slate-300 space-y-1">
+                <li>Último fio for <strong>Preto</strong> E último dígito do Serial for <strong>ÍMPAR</strong> → corte o <strong>4º fio</strong>.</li>
+                <li>Senão, se houver 1 fio <strong>Vermelho</strong> E mais de 1 fio <strong>Amarelo</strong> → corte o <strong>1º fio</strong>.</li>
+                <li>Senão, se não houver fios <strong>Pretos</strong> → corte o <strong>2º fio</strong>.</li>
+                <li>Caso contrário → corte o <strong>1º fio</strong>.</li>
+              </ul>
+            </div>
+
+            <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
+              <h4 class="font-mono font-bold text-amber-400">SE HOUVER 6 FIOS:</h4>
+              <ul class="list-disc list-inside text-slate-300 space-y-1">
+                <li>Não houver fios <strong>Amarelos</strong> E último dígito do Serial for <strong>ÍMPAR</strong> → corte o <strong>3º fio</strong>.</li>
+                <li>Senão, se houver 1 fio <strong>Amarelo</strong> E mais de 1 fio <strong>Branco</strong> → corte o <strong>4º fio</strong>.</li>
+                <li>Senão, se não houver fios <strong>Vermelhos</strong> → corte o <strong>6º (último) fio</strong>.</li>
+                <li>Caso contrário → corte o <strong>4º fio</strong>.</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Painel 2: Regras do Botão -->
+          <div id="manual-panel-button" class="manual-panel hidden mt-4 space-y-3 text-xs leading-relaxed">
+            <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-4 space-y-2">
+              <h4 class="font-mono font-bold text-amber-400">PASSO 1 — APERTAR RÁPIDO OU SEGURAR?</h4>
+              <ol class="list-decimal list-inside text-slate-300 space-y-1.5">
+                <li>Botão <strong>Azul</strong> com texto <strong>"ABORTAR"</strong> → <strong>SEGURE</strong> o botão.</li>
+                <li>Mais de 1 pilha na bomba E texto <strong>"DETONAR"</strong> → <strong>APERTE E SOLTE RÁPIDO</strong>.</li>
+                <li>Botão <strong>Branco</strong> com indicador <strong>CAR ACESO</strong> → <strong>SEGURE</strong> o botão.</li>
+                <li>Mais de 2 pilhas E indicador <strong>FRK ACESO</strong> → <strong>APERTE E SOLTE RÁPIDO</strong>.</li>
+                <li>Botão <strong>Amarelo</strong> → <strong>SEGURE</strong> o botão.</li>
+                <li>Botão <strong>Vermelho</strong> com texto <strong>"SEGURE"</strong> → <strong>APERTE E SOLTE RÁPIDO</strong>.</li>
+                <li>Qualquer outro caso → <strong>SEGURE</strong> o botão.</li>
+              </ol>
+            </div>
+
+            <div class="bg-[#161b24] border border-emerald-500/30 rounded-2xl p-4 space-y-2">
+              <h4 class="font-mono font-bold text-emerald-400">PASSO 2 — SE PRECISAR SEGURAR O BOTÃO:</h4>
+              <p class="text-slate-300">Peça para o Desarmador manter pressionado e dizer a cor da <strong>Faixa LED</strong> que acende abaixo:</p>
+              <ul class="space-y-1.5 font-mono text-xs mt-2">
+                <li class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-blue-500"></span> <strong>Faixa AZUL:</strong> soltar quando o relógio tiver o dígito <strong class="text-amber-400 text-sm">4</strong> em qualquer posição.</li>
+                <li class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-400"></span> <strong>Faixa AMARELA:</strong> soltar quando o relógio tiver o dígito <strong class="text-amber-400 text-sm">5</strong> em qualquer posição.</li>
+                <li class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-500"></span> <strong>Faixa VERMELHA:</strong> soltar quando o relógio tiver o dígito <strong class="text-amber-400 text-sm">1</strong> em qualquer posição.</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Painel 3: Regras dos Símbolos -->
+          <div id="manual-panel-symbols" class="manual-panel hidden mt-4 space-y-3 text-xs leading-relaxed">
+            <p class="text-slate-300">
+              Encontre a única coluna abaixo que contém <strong>todos os 4 símbolos</strong> exibidos na bomba e mande pressioná-los de <strong>cima para baixo</strong>:
+            </p>
+            <div class="grid grid-cols-3 gap-3 text-center font-bold text-xl">
+              <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 space-y-2">
+                <span class="block text-[10px] font-mono text-amber-400">COLUNA A</span>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">Ω</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">Ψ</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">Ϟ</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">★</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">◈</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">❖</div>
+              </div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 space-y-2">
+                <span class="block text-[10px] font-mono text-amber-400">COLUNA B</span>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">▲</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">Ω</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">ϗ</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">❖</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">⚡</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">★</div>
+              </div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 space-y-2">
+                <span class="block text-[10px] font-mono text-amber-400">COLUNA C</span>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">◈</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">▲</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">Ψ</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">⚡</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">Ϟ</div>
+                <div class="py-1.5 bg-[#0d1016] rounded-lg">ϗ</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Painel 4: Regras da Senha Cofre -->
+          <div id="manual-panel-password" class="manual-panel hidden mt-4 space-y-3 text-xs leading-relaxed">
+            <p class="text-slate-300">
+              Peça ao Desarmador as letras disponíveis na <strong>1ª e 2ª colunas</strong> (e 3ª se precisar) para descobrir qual única palavra secreta abaixo pode ser formada:
+            </p>
+            <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5 font-mono font-extrabold text-sm text-center">
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">BOMBA</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">FUSAO</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">CABOS</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">SINAL</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">CHAVE</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">PLACA</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">COFRE</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">TURBO</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">PULSO</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">RADAR</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">VOLTS</div>
+              <div class="bg-[#161b24] border border-slate-800 rounded-xl py-2.5 text-amber-400">CORTE</div>
+            </div>
+          </div>
+
+          <!-- Painel 5: Regras de Frequência Morse -->
+          <div id="manual-panel-morse" class="manual-panel hidden mt-4 space-y-3 text-xs leading-relaxed">
+            <p class="text-slate-300">
+              Peça para o Desarmador ler os <strong>pontos (•) e traços (—)</strong> da palavra piscando no LED e encontre a frequência correspondente:
+            </p>
+            <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono text-[11px]">
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">A:</strong> • —</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">B:</strong> — • • •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">C:</strong> — • — •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">E:</strong> •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">F:</strong> • • — •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">G:</strong> — — •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">I:</strong> • •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">L:</strong> • — • •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">M:</strong> — —</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">O:</strong> — — —</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">R:</strong> • — •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">S:</strong> • • •</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">T:</strong> —</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">U:</strong> • • —</div>
+              <div class="p-2 rounded-lg bg-[#0d1016] border border-slate-800"><strong class="text-amber-400">V:</strong> • • • —</div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>CABO</span><strong class="text-cyan-400">3.505</strong></div>
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>FOGO</span><strong class="text-cyan-400">3.515</strong></div>
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>ALVO</span><strong class="text-cyan-400">3.522</strong></div>
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>BASE</span><strong class="text-cyan-400">3.535</strong></div>
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>REDE</span><strong class="text-cyan-400">3.545</strong></div>
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>VOLT</span><strong class="text-cyan-400">3.555</strong></div>
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>RAIO</span><strong class="text-cyan-400">3.575</strong></div>
+              <div class="p-2.5 rounded-xl bg-[#161b24] border border-slate-800 flex justify-between"><span>ZERO</span><strong class="text-cyan-400">3.595</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- COLUNA DIREITA (4 cols): RÁDIO TÁTICO EM TEMPO REAL       -->
+      <!-- ========================================================= -->
+      <aside class="lg:col-span-4 bg-[#11151c] border border-slate-800 rounded-3xl flex flex-col h-[560px] lg:h-[650px] shadow-2xl overflow-hidden">
+        <!-- Header do Rádio -->
+        <div class="p-4 border-b border-slate-800 bg-[#161b24] flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <h3 class="font-mono font-bold text-xs uppercase tracking-wider text-white">RÁDIO TÁTICO // ESSENCIAL</h3>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400">MÁX 60 CARACT.</span>
+        </div>
+
+        <!-- Mensagens em Tempo Real -->
+        <div id="radio-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3">
+          <div class="text-center text-[11px] font-mono text-slate-500 py-2">
+            Canal criptografado ativo. Envie apenas dados essenciais!
+          </div>
+        </div>
+
+        <!-- Atalhos Rápidos Contextuais -->
+        <div class="p-2.5 border-t border-slate-800 bg-[#0d1016]">
+          <span class="block text-[10px] font-mono text-slate-400 uppercase mb-1.5 px-1">Transmissão Rápida:</span>
+          <div id="quick-chips-container" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto"></div>
+        </div>
+
+        <!-- Input Curto de Rádio -->
+        <form id="radio-form" class="p-3 border-t border-slate-800 bg-[#161b24] flex gap-2">
+          <input
+            id="radio-input"
+            type="text"
+            maxlength="60"
+            class="flex-1 px-3 py-2 rounded-xl bg-[#090b0e] border border-slate-700 focus:border-amber-500 outline-none text-xs font-mono text-white"
+          />
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs font-mono transition">
+            ENV
+          </button>
+        </form>
+      </aside>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 4: TELA DE VITÓRIA OU EXPLOSÃO                       -->
+    <!-- ========================================================= -->
+    <section id="view-gameover" class="hidden flex-1 flex flex-col items-center justify-center py-6">
+      <div id="gameover-card" class="w-full max-w-lg bg-[#11151c] border-2 border-slate-800 rounded-3xl p-8 text-center shadow-2xl">
+        <div id="gameover-icon" class="w-20 h-20 rounded-3xl mx-auto flex items-center justify-center text-4xl mb-4">
+          🎉
+        </div>
+        <span id="gameover-tag" class="text-xs font-mono uppercase tracking-widest px-3 py-1 rounded-full">MISSÃO CONCLUÍDA</span>
+        <h2 id="gameover-title" class="text-3xl font-extrabold text-white mt-3">BOMBA DESARMADA!</h2>
+        <p id="gameover-desc" class="text-sm text-slate-400 mt-2">
+          Sincronia impecável da dupla! Vocês neutralizaram a ameaça a tempo.
+        </p>
+
+        <div class="my-6 bg-[#161b24] border border-slate-800 rounded-2xl p-4 flex items-center justify-around font-mono">
+          <div>
+            <span class="block text-[10px] text-slate-400">TEMPO RESTANTE</span>
+            <span id="gameover-time" class="text-xl font-extrabold text-emerald-400">02:14</span>
+          </div>
+          <div class="h-8 w-px bg-slate-800"></div>
+          <div>
+            <span class="block text-[10px] text-slate-400">ERROS COMETIDOS</span>
+            <span id="gameover-strikes" class="text-xl font-extrabold text-amber-400">1 / 3</span>
+          </div>
+        </div>
+
+        <button id="btn-back-lobby" type="button" class="w-full py-3.5 px-6 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm tracking-wide shadow-lg shadow-amber-500/20 transition">
+          VOLTAR PARA A SALA (JOGAR DE NOVO)
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PeerJS P2P & Lógica Completa do Jogo -->
+  <script>
+    // =========================================================================
+    // 1. ESTADO GLOBAL, SINTETIZADOR DE ÁUDIO E UTILITÁRIOS
+    // =========================================================================
+    const DIFFICULTIES = {
+      treino: { label: 'TREINO', seconds: 300, desc: '5 módulos completos com tempo confortável' },
+      padrao: { label: 'PADRÃO', seconds: 210, desc: 'Ritmo equilibrado para duplas entrosadas' },
+      caos: { label: 'MODO CAOS', seconds: 120, desc: 'Adrenalina máxima: 2 minutos para desarmar tudo!' }
+    };
+
+    const MORSE_TABLE = {
+      A: '• —', B: '— • • •', C: '— • — •', E: '•', F: '• • — •',
+      G: '— — •', I: '• •', L: '• — • •', M: '— —', O: '— — —',
+      R: '• — •', S: '• • •', T: '—', U: '• • —', V: '• • • —', Z: '— — • •'
+    };
+
+    const MORSE_FREQUENCIES = [
+      '3.505 MHz', '3.515 MHz', '3.522 MHz', '3.535 MHz',
+      '3.545 MHz', '3.555 MHz', '3.575 MHz', '3.595 MHz'
+    ];
+
+    const state = {
+      uid: 'agent_' + Math.random().toString(36).slice(2, 8),
+      nickname: '',
+      avatarUrl: 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=DetonaDuo&backgroundColor=1e293b',
+      roomCode: '',
+      isHost: false,
+      roomData: null,
+      chatMessages: [],
+      timerInterval: null,
+      morseLoopInterval: null,
+      keypadSequencePressed: [],
+      passwordWheelIndices: [0, 0, 0, 0, 0],
+      morseFreqIndex: 0,
+      buttonIsHolding: false,
+      buttonHoldTimeout: null
+    };
+
+    let peerInstance = null;
+    let hostConnection = null;
+    const guestConnections = new Map();
+    let localChannel = null;
+    let isLocalFallback = false;
+
+    // Sintetizador Web Audio API (sem dependências externas)
+    const sfx = {
+      enabled: true,
+      ctx: null,
+      ensure() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+      tone(freq, type = 'sine', duration = 0.08, vol = 0.08, delay = 0) {
+        const ctx = this.ensure();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+      click() {
+        this.tone(520, 'triangle', 0.05, 0.06);
+      },
+      tick(panic = false) {
+        this.tone(panic ? 980 : 760, 'sine', 0.035, panic ? 0.07 : 0.035);
+      },
+      moduleSolved() {
+        this.tone(523.25, 'triangle', 0.1, 0.09, 0);
+        this.tone(659.25, 'triangle', 0.1, 0.09, 0.08);
+        this.tone(783.99, 'triangle', 0.18, 0.1, 0.16);
+      },
+      strike() {
+        this.tone(150, 'sawtooth', 0.25, 0.14, 0);
+        this.tone(110, 'sawtooth', 0.3, 0.14, 0.12);
+      },
+      win() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.tone(f, 'triangle', 0.22, 0.11, i * 0.1);
+        });
+      },
+      boom() {
+        this.tone(90, 'sawtooth', 0.55, 0.22, 0);
+        this.tone(55, 'square', 0.65, 0.2, 0.08);
+      }
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        info: 'bg-slate-900/95 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        error: 'bg-red-950/95 border-red-500/60 text-red-200'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border px-4 py-3 rounded-2xl shadow-xl font-mono text-xs font-semibold backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function switchView(viewId) {
+      ['view-loading', 'view-home', 'view-lobby', 'view-game', 'view-gameover'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+      const target = document.getElementById(viewId);
+      if (target) target.classList.remove('hidden');
+
+      const leaveBtn = document.getElementById('btn-leave-room');
+      if (leaveBtn) {
+        if (viewId === 'view-home' || viewId === 'view-loading') {
+          leaveBtn.classList.add('hidden');
+        } else {
+          leaveBtn.classList.remove('hidden');
+        }
+      }
+    }
+
+    function runLoadingScreen(title, steps, onDone) {
+      const titleEl = document.getElementById('loading-title');
+      const subEl = document.getElementById('loading-subtitle');
+      const barEl = document.getElementById('loading-progress-bar');
+      const pctEl = document.getElementById('loading-percent');
+
+      if (titleEl) titleEl.textContent = title;
+      if (barEl) barEl.style.width = '10%';
+      if (pctEl) pctEl.textContent = '10%';
+      switchView('view-loading');
+
+      let idx = 0;
+      const nextStep = () => {
+        if (idx >= steps.length) {
+          onDone();
+          return;
+        }
+        const s = steps[idx++];
+        if (subEl) subEl.textContent = s.text;
+        if (barEl) barEl.style.width = `${s.pct}%`;
+        if (pctEl) pctEl.textContent = `${s.pct}%`;
+        setTimeout(nextStep, s.delay || 200);
+      };
+      nextStep();
+    }
+
+    function formatTime(sec) {
+      const safe = Math.max(0, Math.floor(sec || 0));
+      const m = String(Math.floor(safe / 60)).padStart(2, '0');
+      const s = String(safe % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function getEffectiveNickname() {
+      const input = document.getElementById('input-nickname');
+      const val = (input?.value || '').trim();
+      return val || 'Agente_' + state.uid.slice(-3).toUpperCase();
+    }
+
+    function syncUserBadge() {
+      const badge = document.getElementById('nav-user-badge');
+      const navAvatar = document.getElementById('nav-avatar');
+      const navNick = document.getElementById('nav-nick');
+      if (!badge || !navAvatar || !navNick) return;
+
+      if (state.roomCode) {
+        navAvatar.src = state.avatarUrl;
+        navNick.textContent = state.nickname || getEffectiveNickname();
+        badge.classList.remove('hidden');
+        badge.classList.add('flex');
+      } else {
+        badge.classList.add('hidden');
+        badge.classList.remove('flex');
+      }
+    }
+
+    // =========================================================================
+    // 2. AVATAR, ÁUDIO E GERADOR DE ENIGMAS DA BOMBA
+    // =========================================================================
+    document.getElementById('btn-sound-toggle')?.addEventListener('click', () => {
+      sfx.enabled = !sfx.enabled;
+      document.getElementById('icon-sound-on')?.classList.toggle('hidden', !sfx.enabled);
+      document.getElementById('icon-sound-off')?.classList.toggle('hidden', sfx.enabled);
+      if (sfx.enabled) sfx.click();
+    });
+
+    document.getElementById('btn-reroll-avatar')?.addEventListener('click', () => {
+      sfx.click();
+      const seed = Math.random().toString(36).substring(2, 9);
+      state.avatarUrl = `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${seed}&backgroundColor=1e293b`;
+      const prev = document.getElementById('home-avatar-preview');
+      if (prev) prev.src = state.avatarUrl;
+    });
+
+    document.getElementById('input-avatar-file')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 128;
+          canvas.height = 128;
+          const ctx = canvas.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 128, 128);
+          state.avatarUrl = canvas.toDataURL('image/jpeg', 0.8);
+          const prev = document.getElementById('home-avatar-preview');
+          if (prev) prev.src = state.avatarUrl;
+          showToast('Foto de perfil carregada!', 'success');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function generateBombData(difficultyKey = 'treino') {
+      const diff = DIFFICULTIES[difficultyKey] || DIFFICULTIES.treino;
+      const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const lastDigit = Math.floor(Math.random() * 10);
+      const serial = `${letters[Math.floor(Math.random() * letters.length)]}${letters[Math.floor(Math.random() * letters.length)]}${Math.floor(Math.random() * 10)}-${Math.floor(Math.random() * 10)}${lastDigit}`;
+      const isSerialOdd = lastDigit % 2 === 1;
+      const batteries = Math.floor(Math.random() * 4);
+      const indicatorLabel = Math.random() > 0.5 ? 'FRK' : 'CAR';
+      const indicatorLit = Math.random() > 0.45;
+
+      // Módulo 1: Fios (4, 5 ou 6 fios)
+      const wireCount = [4, 5, 6][Math.floor(Math.random() * 3)];
+      const wirePalette = ['red', 'blue', 'yellow', 'white', 'black'];
+      const wires = Array.from({ length: wireCount }, () => ({
+        color: wirePalette[Math.floor(Math.random() * wirePalette.length)],
+        cut: false
+      }));
+
+      const countColor = (c) => wires.filter((w) => w.color === c).length;
+      const lastIndexOfColor = (c) => {
+        for (let i = wires.length - 1; i >= 0; i--) {
+          if (wires[i].color === c) return i;
+        }
+        return -1;
+      };
+
+      let targetWireIndex = 0;
+      if (wireCount === 4) {
+        if (countColor('red') > 1 && isSerialOdd) targetWireIndex = lastIndexOfColor('red');
+        else if (wires[3].color === 'yellow' && countColor('red') === 0) targetWireIndex = 0;
+        else if (countColor('blue') === 1) targetWireIndex = 0;
+        else if (countColor('yellow') > 1) targetWireIndex = 3;
+        else targetWireIndex = 1;
+      } else if (wireCount === 5) {
+        if (wires[4].color === 'black' && isSerialOdd) targetWireIndex = 3;
+        else if (countColor('red') === 1 && countColor('yellow') > 1) targetWireIndex = 0;
+        else if (countColor('black') === 0) targetWireIndex = 1;
+        else targetWireIndex = 0;
+      } else {
+        if (countColor('yellow') === 0 && isSerialOdd) targetWireIndex = 2;
+        else if (countColor('yellow') === 1 && countColor('white') > 1) targetWireIndex = 3;
+        else if (countColor('red') === 0) targetWireIndex = 5;
+        else targetWireIndex = 3;
+      }
+
+      // Módulo 2: O Botão
+      const btnColors = ['blue', 'white', 'yellow', 'red'];
+      const btnLabels = ['ABORTAR', 'DETONAR', 'SEGURE', 'PRESSIONE'];
+      const buttonColor = btnColors[Math.floor(Math.random() * btnColors.length)];
+      const buttonLabel = btnLabels[Math.floor(Math.random() * btnLabels.length)];
+      const stripColor = ['blue', 'yellow', 'red'][Math.floor(Math.random() * 3)];
+
+      let buttonAction = 'hold';
+      if (buttonColor === 'blue' && buttonLabel === 'ABORTAR') buttonAction = 'hold';
+      else if (batteries > 1 && buttonLabel === 'DETONAR') buttonAction = 'tap';
+      else if (buttonColor === 'white' && indicatorLabel === 'CAR' && indicatorLit) buttonAction = 'hold';
+      else if (batteries > 2 && indicatorLabel === 'FRK' && indicatorLit) buttonAction = 'tap';
+      else if (buttonColor === 'yellow') buttonAction = 'hold';
+      else if (buttonColor === 'red' && buttonLabel === 'SEGURE') buttonAction = 'tap';
+      else buttonAction = 'hold';
+
+      const releaseDigit = stripColor === 'blue' ? '4' : stripColor === 'yellow' ? '5' : '1';
+
+      // Módulo 3: Símbolos
+      const symbolColumns = [
+        ['Ω', 'Ψ', 'Ϟ', '★', '◈', '❖'],
+        ['▲', 'Ω', 'ϗ', '❖', '⚡', '★'],
+        ['◈', '▲', 'Ψ', '⚡', 'Ϟ', 'ϗ']
+      ];
+      const chosenCol = symbolColumns[Math.floor(Math.random() * symbolColumns.length)];
+      const picked4 = [...chosenCol].sort(() => Math.random() - 0.5).slice(0, 4);
+      const correctSymbolOrder = chosenCol.filter((sym) => picked4.includes(sym));
+
+      // Módulo 4: Senha Cofre
+      const passwordWords = [
+        'BOMBA', 'FUSAO', 'CABOS', 'SINAL', 'CHAVE', 'PLACA',
+        'COFRE', 'TURBO', 'PULSO', 'RADAR', 'VOLTS', 'CORTE'
+      ];
+      const targetPassword = passwordWords[Math.floor(Math.random() * passwordWords.length)];
+      const alphabet = 'ABCDEFGHJLMNOPQRSTUVXZ';
+      const passwordWheels = targetPassword.split('').map((targetChar) => {
+        const set = new Set([targetChar]);
+        while (set.size < 5) {
+          set.add(alphabet[Math.floor(Math.random() * alphabet.length)]);
+        }
+        return Array.from(set).sort(() => Math.random() - 0.5);
+      });
+
+      // Módulo 5: Frequência Morse
+      const morseEntries = [
+        { word: 'CABO', freq: '3.505 MHz' },
+        { word: 'FOGO', freq: '3.515 MHz' },
+        { word: 'ALVO', freq: '3.522 MHz' },
+        { word: 'BASE', freq: '3.535 MHz' },
+        { word: 'REDE', freq: '3.545 MHz' },
+        { word: 'VOLT', freq: '3.555 MHz' },
+        { word: 'RAIO', freq: '3.575 MHz' },
+        { word: 'ZERO', freq: '3.595 MHz' }
+      ];
+      const chosenMorse = morseEntries[Math.floor(Math.random() * morseEntries.length)];
+
+      return {
+        difficulty: difficultyKey,
+        totalSeconds: diff.seconds,
+        remainingSeconds: diff.seconds,
+        serial,
+        isSerialOdd,
+        batteries,
+        indicatorLabel,
+        indicatorLit,
+        strikes: 0,
+        maxStrikes: 3,
+        modulesSolved: [false, false, false, false, false],
+        wires,
+        targetWireIndex,
+        buttonColor,
+        buttonLabel,
+        stripColor,
+        buttonAction,
+        releaseDigit,
+        keypadSymbols: [...picked4].sort(() => Math.random() - 0.5),
+        correctSymbolOrder,
+        targetPassword,
+        passwordWheels,
+        morseWord: chosenMorse.word,
+        morseTargetFreq: chosenMorse.freq
+      };
+    }
+
+    // =========================================================================
+    // 3. REDE HÍBRIDA (PEERJS P2P + CANAL LOCAL AUTOMÁTICO)
+    // =========================================================================
+    function cleanupNetwork() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+      if (state.morseLoopInterval) {
+        clearInterval(state.morseLoopInterval);
+        state.morseLoopInterval = null;
+      }
+      if (localChannel) {
+        localChannel.close();
+        localChannel = null;
+      }
+      guestConnections.forEach((conn) => {
+        try { conn.close(); } catch (_) {}
+      });
+      guestConnections.clear();
+      if (hostConnection) {
+        try { hostConnection.close(); } catch (_) {}
+        hostConnection = null;
+      }
+      if (peerInstance) {
+        try { peerInstance.destroy(); } catch (_) {}
+        peerInstance = null;
+      }
+      isLocalFallback = false;
+    }
+
+    function broadcastRoomState() {
+      if (!state.isHost || !state.roomData) return;
+      const payload = {
+        type: 'STATE_SYNC',
+        roomData: state.roomData,
+        chatMessages: state.chatMessages
+      };
+
+      if (isLocalFallback) {
+        try {
+          localStorage.setItem(`detonaduo_room_${state.roomCode}`, JSON.stringify(payload));
+          if (localChannel) localChannel.postMessage(payload);
+        } catch (_) {}
+      } else {
+        guestConnections.forEach((conn) => {
+          if (conn.open) conn.send(payload);
+        });
+      }
+    }
+
+    function applyIncomingAction(action, senderUid) {
+      if (!state.isHost || !state.roomData) return;
+
+      if (action.type === 'JOIN_REQUEST') {
+        state.roomData.players[action.player.uid] = action.player;
+        broadcastRoomState();
+        renderCurrentState();
+        showToast(`${action.player.nickname} entrou na sala!`, 'success');
+      } else if (action.type === 'LEAVE_REQUEST') {
+        delete state.roomData.players[senderUid];
+        broadcastRoomState();
+        renderCurrentState();
+      } else if (action.type === 'SELECT_ROLE') {
+        const players = state.roomData.players;
+        const alreadyTaken = Object.values(players).some(
+          (p) => p.uid !== senderUid && p.role === action.role
+        );
+        if (!alreadyTaken && players[senderUid]) {
+          players[senderUid].role = action.role;
+          broadcastRoomState();
+          renderCurrentState();
+        }
+      } else if (action.type === 'SET_DIFFICULTY') {
+        if (DIFFICULTIES[action.difficulty]) {
+          state.roomData.difficulty = action.difficulty;
+          broadcastRoomState();
+          renderCurrentState();
+        }
+      } else if (action.type === 'START_GAME') {
+        startMissionAsHost();
+      } else if (action.type === 'CHAT_MSG') {
+        state.chatMessages.push(action.msg);
+        if (state.chatMessages.length > 50) state.chatMessages.shift();
+        broadcastRoomState();
+        renderChat();
+      } else if (action.type === 'PATCH_BOMB') {
+        if (!state.roomData.bomb) return;
+        Object.assign(state.roomData.bomb, action.patch);
+        checkBombEndConditions();
+        broadcastRoomState();
+        renderCurrentState();
+      } else if (action.type === 'RETURN_LOBBY') {
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+        state.roomData.status = 'lobby';
+        state.roomData.bomb = null;
+        broadcastRoomState();
+        renderCurrentState();
+      }
+    }
+
+    function sendActionToHost(action) {
+      if (state.isHost) {
+        applyIncomingAction(action, state.uid);
+        return;
+      }
+      const envelope = { ...action, senderUid: state.uid };
+      if (isLocalFallback && localChannel) {
+        localChannel.postMessage({ type: 'CLIENT_ACTION', envelope });
+      } else if (hostConnection && hostConnection.open) {
+        hostConnection.send(envelope);
+      }
+    }
+
+    function setupLocalFallbackHost(code) {
+      isLocalFallback = true;
+      localChannel = new BroadcastChannel(`detonaduo_${code}`);
+      localChannel.onmessage = (ev) => {
+        if (ev.data?.type === 'CLIENT_ACTION') {
+          applyIncomingAction(ev.data.envelope, ev.data.envelope.senderUid);
+        }
+      };
+      broadcastRoomState();
+    }
+
+    function setupLocalFallbackGuest(code, playerObj, onConnected, onError) {
+      isLocalFallback = true;
+      const savedRaw = localStorage.getItem(`detonaduo_room_${code}`);
+      if (!savedRaw) {
+        onError('Sala não encontrada!');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(savedRaw);
+        state.roomData = parsed.roomData;
+        state.chatMessages = parsed.chatMessages || [];
+      } catch (_) {
+        onError('Erro ao ler dados da sala.');
+        return;
+      }
+
+      localChannel = new BroadcastChannel(`detonaduo_${code}`);
+      localChannel.onmessage = (ev) => {
+        if (ev.data?.type === 'STATE_SYNC') {
+          state.roomData = ev.data.roomData;
+          state.chatMessages = ev.data.chatMessages || [];
+          renderCurrentState();
+        }
+      };
+      localChannel.postMessage({
+        type: 'CLIENT_ACTION',
+        envelope: { type: 'JOIN_REQUEST', player: playerObj, senderUid: state.uid }
+      });
+      onConnected();
+    }
+
+    function hostRoom(code) {
+      cleanupNetwork();
+      state.roomCode = code;
+      state.isHost = true;
+      state.nickname = getEffectiveNickname();
+      state.chatMessages = [];
+      state.roomData = {
+        code,
+        status: 'lobby',
+        difficulty: 'treino',
+        streak: 0,
+        players: {
+          [state.uid]: {
+            uid: state.uid,
+            nickname: state.nickname,
+            avatarUrl: state.avatarUrl,
+            role: null,
+            isHost: true
+          }
+        },
+        bomb: null
+      };
+
+      const finishSetup = () => {
+        syncUserBadge();
+        switchView('view-lobby');
+        renderCurrentState();
+      };
+
+      runLoadingScreen(
+        'Criando Sala Tática...',
+        [
+          { text: 'Gerando frequências de rádio...', pct: 35, delay: 180 },
+          { text: 'Autenticando canal da dupla...', pct: 75, delay: 180 },
+          { text: 'Sala pronta!', pct: 100, delay: 140 }
+        ],
+        () => {
+          try {
+            if (typeof Peer === 'undefined') throw new Error('PeerJS indisponível');
+            peerInstance = new Peer(`detonaduo-v2-${code}`);
+            peerInstance.on('open', () => {
+              isLocalFallback = false;
+              finishSetup();
+            });
+            peerInstance.on('connection', (conn) => {
+              guestConnections.set(conn.peer, conn);
+              conn.on('data', (data) => {
+                applyIncomingAction(data, data.senderUid);
+              });
+              conn.on('close', () => {
+                guestConnections.delete(conn.peer);
+              });
+            });
+            peerInstance.on('error', () => {
+              setupLocalFallbackHost(code);
+              finishSetup();
+            });
+          } catch (_) {
+            setupLocalFallbackHost(code);
+            finishSetup();
+          }
+        }
+      );
+    }
+
+    function joinRoom(code) {
+      cleanupNetwork();
+      state.roomCode = code;
+      state.isHost = false;
+      state.nickname = getEffectiveNickname();
+      const playerObj = {
+        uid: state.uid,
+        nickname: state.nickname,
+        avatarUrl: state.avatarUrl,
+        role: null,
+        isHost: false
+      };
+
+      const onSuccess = () => {
+        syncUserBadge();
+        switchView('view-lobby');
+        renderCurrentState();
+      };
+
+      const onFail = (msg) => {
+        cleanupNetwork();
+        state.roomCode = '';
+        syncUserBadge();
+        switchView('view-home');
+        showToast(msg || 'Sala não encontrada ou expirada.', 'error');
+      };
+
+      runLoadingScreen(
+        `Conectando à Sala ${code}...`,
+        [
+          { text: 'Buscando sinal do líder...', pct: 40, delay: 180 },
+          { text: 'Sincronizando criptografia...', pct: 80, delay: 180 }
+        ],
+        () => {
+          try {
+            if (typeof Peer === 'undefined') throw new Error('PeerJS indisponível');
+            peerInstance = new Peer();
+            let settled = false;
+
+            const timeoutId = setTimeout(() => {
+              if (!settled) {
+                settled = true;
+                setupLocalFallbackGuest(code, playerObj, onSuccess, onFail);
+              }
+            }, 3500);
+
+            peerInstance.on('open', () => {
+              const conn = peerInstance.connect(`detonaduo-v2-${code}`, { reliable: true });
+              hostConnection = conn;
+
+              conn.on('open', () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timeoutId);
+                isLocalFallback = false;
+                conn.send({ type: 'JOIN_REQUEST', player: playerObj, senderUid: state.uid });
+                onSuccess();
+              });
+
+              conn.on('data', (data) => {
+                if (data?.type === 'STATE_SYNC') {
+                  state.roomData = data.roomData;
+                  state.chatMessages = data.chatMessages || [];
+                  renderCurrentState();
+                }
+              });
+
+              conn.on('close', () => {
+                showToast('O líder encerrou a sala.', 'error');
+                leaveCurrentRoom();
+              });
+
+              conn.on('error', () => {
+                if (!settled) {
+                  settled = true;
+                  clearTimeout(timeoutId);
+                  setupLocalFallbackGuest(code, playerObj, onSuccess, onFail);
+                }
+              });
+            });
+
+            peerInstance.on('error', () => {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timeoutId);
+                setupLocalFallbackGuest(code, playerObj, onSuccess, onFail);
+              }
+            });
+          } catch (_) {
+            setupLocalFallbackGuest(code, playerObj, onSuccess, onFail);
+          }
+        }
+      );
+    }
+
+    function leaveCurrentRoom() {
+      sfx.click();
+      if (state.roomCode && !state.isHost) {
+        sendActionToHost({ type: 'LEAVE_REQUEST' });
+      }
+      cleanupNetwork();
+      state.roomCode = '';
+      state.roomData = null;
+      state.chatMessages = [];
+      document.getElementById('app-body')?.classList.remove('panic-mode');
+      syncUserBadge();
+      switchView('view-home');
+    }
+
+    // =========================================================================
+    // 4. LÓGICA DE PARTIDA, CRONÔMETRO (HOST) E RENDERIZAÇÃO
+    // =========================================================================
+    function startMissionAsHost() {
+      if (!state.isHost || !state.roomData) return;
+      const bomb = generateBombData(state.roomData.difficulty || 'treino');
+      state.roomData.bomb = bomb;
+      state.roomData.status = 'playing';
+      state.keypadSequencePressed = [];
+      state.passwordWheelIndices = [0, 0, 0, 0, 0];
+      state.morseFreqIndex = 0;
+
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        if (!state.roomData || state.roomData.status !== 'playing' || !state.roomData.bomb) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+          return;
+        }
+        state.roomData.bomb.remainingSeconds -= 1;
+        const rem = state.roomData.bomb.remainingSeconds;
+        sfx.tick(rem <= 30);
+
+        if (rem <= 0) {
+          state.roomData.bomb.remainingSeconds = 0;
+          state.roomData.status = 'lost';
+          state.roomData.streak = 0;
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+          sfx.boom();
+        }
+        broadcastRoomState();
+        renderCurrentState();
+      }, 1000);
+
+      broadcastRoomState();
+      renderCurrentState();
+    }
+
+    function checkBombEndConditions() {
+      const bomb = state.roomData?.bomb;
+      if (!bomb || state.roomData.status !== 'playing') return;
+
+      if (bomb.strikes >= bomb.maxStrikes) {
+        state.roomData.status = 'lost';
+        state.roomData.streak = 0;
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+        sfx.boom();
+      } else if (bomb.modulesSolved.every(Boolean)) {
+        state.roomData.status = 'won';
+        state.roomData.streak = (state.roomData.streak || 0) + 1;
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+        sfx.win();
+      }
+    }
+
+    function registerStrike(reasonText) {
+      const bomb = state.roomData?.bomb;
+      if (!bomb) return;
+      sfx.strike();
+      showToast(reasonText || 'ERRO! Falha no módulo (+1 Strike)', 'error');
+      const casing = document.getElementById('bomb-casing');
+      if (casing) {
+        casing.classList.remove('animate-shake');
+        void casing.offsetWidth;
+        casing.classList.add('animate-shake');
+      }
+      sendActionToHost({
+        type: 'PATCH_BOMB',
+        patch: { strikes: bomb.strikes + 1 }
+      });
+    }
+
+    function solveModule(modIndex) {
+      const bomb = state.roomData?.bomb;
+      if (!bomb || bomb.modulesSolved[modIndex]) return;
+      sfx.moduleSolved();
+      showToast(`Módulo 0${modIndex + 1} desarmado!`, 'success');
+      const updated = [...bomb.modulesSolved];
+      updated[modIndex] = true;
+      sendActionToHost({
+        type: 'PATCH_BOMB',
+        patch: { modulesSolved: updated }
+      });
+    }
+
+    function renderCurrentState() {
+      const room = state.roomData;
+      if (!room) return;
+
+      const body = document.getElementById('app-body');
+      const isPanic = room.status === 'playing' && room.bomb && room.bomb.remainingSeconds <= 30;
+      if (body) body.classList.toggle('panic-mode', Boolean(isPanic));
+
+      if (room.status === 'lobby') {
+        switchView('view-lobby');
+        renderLobby();
+      } else if (room.status === 'playing') {
+        switchView('view-game');
+        renderGameplay();
+        renderChat();
+      } else if (room.status === 'won' || room.status === 'lost') {
+        switchView('view-gameover');
+        renderGameOver();
+      }
+    }
+
+    function renderLobby() {
+      const room = state.roomData;
+      if (!room) return;
+
+      document.getElementById('lobby-room-code').textContent = room.code;
+      document.getElementById('lobby-streak-badge').textContent = `🔥 ${room.streak || 0} Desarmes Seguidos`;
+      const netStatus = document.getElementById('lobby-net-status');
+      if (netStatus) {
+        netStatus.textContent = isLocalFallback ? '● MODO LOCAL (ABAS)' : '● REDE P2P ONLINE';
+      }
+
+      // Dificuldade
+      const currentDiff = room.difficulty || 'treino';
+      document.getElementById('difficulty-desc').textContent = DIFFICULTIES[currentDiff]?.desc || '';
+      document.querySelectorAll('.diff-btn').forEach((btn) => {
+        const key = btn.getAttribute('data-diff');
+        const active = key === currentDiff;
+        btn.className = `diff-btn py-2.5 px-3 rounded-xl border-2 text-left transition ${
+          active
+            ? 'border-amber-500 bg-amber-500/15'
+            : 'border-slate-800 bg-[#0d1016] hover:border-slate-700'
+        }`;
+      });
+
+      const players = Object.values(room.players || {});
+      const me = room.players?.[state.uid];
+      const defuser = players.find((p) => p.role === 'defuser');
+      const reader = players.find((p) => p.role === 'reader');
+
+      // Card Desarmador
+      const btnDef = document.getElementById('btn-select-defuser');
+      const badgeDef = document.getElementById('badge-role-defuser');
+      const occDef = document.getElementById('defuser-occupant');
+      if (defuser) {
+        const isMe = defuser.uid === state.uid;
+        btnDef.className = `text-left bg-[#161b24] border-2 ${isMe ? 'border-red-500' : 'border-slate-700'} rounded-2xl p-5 transition flex flex-col justify-between`;
+        badgeDef.textContent = isMe ? 'SEU PAPEL' : 'OCUPADO';
+        badgeDef.className = `text-[11px] font-mono px-2.5 py-1 rounded-full ${isMe ? 'bg-red-500/20 text-red-300' : 'bg-slate-800 text-slate-300'}`;
+        occDef.innerHTML = `<img src="${defuser.avatarUrl}" class="w-5 h-5 rounded-full object-cover" /><span class="text-slate-200 font-semibold">${defuser.nickname}</span>`;
+      } else {
+        btnDef.className = 'text-left bg-[#161b24] hover:bg-[#1a202b] border-2 border-slate-800 rounded-2xl p-5 transition flex flex-col justify-between group cursor-pointer';
+        badgeDef.textContent = 'DISPONÍVEL';
+        badgeDef.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400';
+        occDef.innerHTML = '<span>Ninguém selecionou ainda</span>';
+      }
+
+      // Card Leitor
+      const btnRead = document.getElementById('btn-select-reader');
+      const badgeRead = document.getElementById('badge-role-reader');
+      const occRead = document.getElementById('reader-occupant');
+      if (reader) {
+        const isMe = reader.uid === state.uid;
+        btnRead.className = `text-left bg-[#161b24] border-2 ${isMe ? 'border-emerald-500' : 'border-slate-700'} rounded-2xl p-5 transition flex flex-col justify-between`;
+        badgeRead.textContent = isMe ? 'SEU PAPEL' : 'OCUPADO';
+        badgeRead.className = `text-[11px] font-mono px-2.5 py-1 rounded-full ${isMe ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300'}`;
+        occRead.innerHTML = `<img src="${reader.avatarUrl}" class="w-5 h-5 rounded-full object-cover" /><span class="text-slate-200 font-semibold">${reader.nickname}</span>`;
+      } else {
+        btnRead.className = 'text-left bg-[#161b24] hover:bg-[#1a202b] border-2 border-slate-800 rounded-2xl p-5 transition flex flex-col justify-between group cursor-pointer';
+        badgeRead.textContent = 'DISPONÍVEL';
+        badgeRead.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400';
+        occRead.innerHTML = '<span>Ninguém selecionou ainda</span>';
+      }
+
+      // Lista de Agentes
+      document.getElementById('lobby-player-count').textContent = String(players.length);
+      const listEl = document.getElementById('lobby-players-list');
+      listEl.innerHTML = players
+        .map(
+          (p) => `
+          <div class="bg-[#161b24] border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <img src="${p.avatarUrl}" class="w-9 h-9 rounded-xl object-cover border border-slate-700" />
+              <div>
+                <span class="block text-sm font-bold text-white">${p.nickname} ${p.uid === state.uid ? '(Você)' : ''}</span>
+                <span class="text-[11px] font-mono text-slate-400">${
+                  p.role === 'defuser' ? '💣 Desarmador' : p.role === 'reader' ? '📖 Leitor' : '⏳ Escolhendo...'
+                }</span>
+              </div>
+            </div>
+            ${p.isHost ? '<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-400">LÍDER</span>' : ''}
+          </div>`
+        )
+        .join('');
+
+      // Botão Iniciar
+      const startBtn = document.getElementById('btn-start-game');
+      const hintEl = document.getElementById('lobby-hint');
+      const readyToStart = Boolean(defuser && reader);
+
+      if (!state.isHost) {
+        startBtn.disabled = true;
+        startBtn.textContent = 'Aguardando Líder';
+        hintEl.textContent = readyToStart
+          ? 'Tudo pronto! Aguardando o líder iniciar a missão.'
+          : 'Ambos precisam escolher suas funções para começar.';
+      } else {
+        startBtn.disabled = !readyToStart;
+        startBtn.textContent = 'Iniciar Missão';
+        hintEl.textContent = readyToStart
+          ? 'Funções definidas! Clique em Iniciar Missão quando estiverem prontos.'
+          : 'Selecione Desarmador e Leitor (1 em cada) para liberar o início.';
+      }
+    }
+
+    function renderGameplay() {
+      const room = state.roomData;
+      const bomb = room?.bomb;
+      if (!room || !bomb) return;
+
+      const me = room.players?.[state.uid];
+      const myRole = me?.role || 'defuser';
+
+      document.getElementById('game-room-code').textContent = room.code;
+      const rolePill = document.getElementById('game-role-pill');
+      const defuserWs = document.getElementById('defuser-workspace');
+      const readerWs = document.getElementById('reader-workspace');
+
+      if (myRole === 'reader') {
+        rolePill.textContent = '📖 LEITOR (MANUAL)';
+        rolePill.className = 'px-3 py-1 rounded-lg font-mono text-xs font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+        defuserWs.classList.add('hidden');
+        readerWs.classList.remove('hidden');
+
+        const panicBanner = document.getElementById('reader-panic-banner');
+        const panicTimer = document.getElementById('reader-panic-timer');
+        if (bomb.remainingSeconds <= 30) {
+          panicBanner.classList.remove('hidden');
+          panicTimer.textContent = formatTime(bomb.remainingSeconds);
+        } else {
+          panicBanner.classList.add('hidden');
+        }
+      } else {
+        rolePill.textContent = '💣 DESARMADOR';
+        rolePill.className = 'px-3 py-1 rounded-lg font-mono text-xs font-bold uppercase bg-red-500/15 text-red-400 border border-red-500/30';
+        readerWs.classList.add('hidden');
+        defuserWs.classList.remove('hidden');
+      }
+
+      // Progresso & Strikes
+      bomb.modulesSolved.forEach((solved, i) => {
+        const dot = document.getElementById(`prog-mod-${i}`);
+        const led = document.getElementById(`led-mod-${i}`);
+        if (dot) {
+          dot.className = solved
+            ? 'w-3.5 h-3.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]'
+            : 'w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-600';
+        }
+        if (led) {
+          led.className = solved
+            ? 'w-4 h-4 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]'
+            : 'w-4 h-4 rounded-full bg-slate-800 border-2 border-slate-600';
+        }
+      });
+
+      for (let i = 0; i < 3; i++) {
+        const st = document.getElementById(`strike-${i}`);
+        if (st) {
+          st.className = i < bomb.strikes
+            ? 'w-5 h-5 rounded flex items-center justify-center font-mono text-xs font-bold bg-red-600 border border-red-400 text-white shadow-[0_0_8px_#ef4444]'
+            : 'w-5 h-5 rounded flex items-center justify-center font-mono text-xs font-bold bg-slate-900 border border-slate-700 text-slate-600';
+        }
+      }
+
+      // Renderiza elementos da bomba se for o Desarmador
+      if (myRole !== 'reader') {
+        document.getElementById('bomb-timer').textContent = formatTime(bomb.remainingSeconds);
+        document.getElementById('bomb-serial').textContent = bomb.serial;
+        document.getElementById('bomb-batteries-text').textContent = `${bomb.batteries} Pilha${bomb.batteries === 1 ? '' : 's'} AA`;
+
+        const batVis = document.getElementById('bomb-batteries-visual');
+        batVis.innerHTML = Array.from({ length: Math.max(1, bomb.batteries) }, (_, idx) =>
+          bomb.batteries === 0
+            ? '<span class="text-[10px] font-mono text-slate-500">NENHUMA</span>'
+            : `<span class="w-4 h-6 rounded-sm bg-amber-500/80 border border-amber-300 inline-block" title="Pilha ${idx + 1}"></span>`
+        ).join('');
+
+        document.getElementById('bomb-indicator-label').textContent = bomb.indicatorLabel;
+        document.getElementById('bomb-indicator-state').textContent = bomb.indicatorLit ? 'ACESO' : 'APAGADO';
+        document.getElementById('bomb-indicator-state').className = `text-[10px] font-mono mt-1 ${bomb.indicatorLit ? 'text-amber-400' : 'text-slate-500'}`;
+        document.getElementById('bomb-indicator-led').className = bomb.indicatorLit
+          ? 'w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]'
+          : 'w-3 h-3 rounded-full bg-slate-700';
+
+        renderWiresModule(bomb);
+        renderButtonModule(bomb);
+        renderKeypadModule(bomb);
+        renderPasswordModule(bomb);
+        renderMorseModule(bomb);
+      }
+
+      renderQuickChips(myRole, bomb);
+    }
+
+    function renderWiresModule(bomb) {
+      const container = document.getElementById('wires-container');
+      const colorMap = {
+        red: { bg: 'bg-red-500', label: 'VERMELHO' },
+        blue: { bg: 'bg-blue-500', label: 'AZUL' },
+        yellow: { bg: 'bg-amber-400', label: 'AMARELO' },
+        white: { bg: 'bg-slate-100', label: 'BRANCO' },
+        black: { bg: 'bg-slate-700 border border-slate-500', label: 'PRETO' }
+      };
+
+      container.innerHTML = bomb.wires
+        .map((w, idx) => {
+          const style = colorMap[w.color];
+          if (w.cut) {
+            return `
+              <div class="h-7 flex items-center justify-between px-2 opacity-45">
+                <div class="w-[42%] h-2.5 rounded-l ${style.bg}"></div>
+                <span class="text-[9px] font-mono text-slate-500">CORTADO</span>
+                <div class="w-[42%] h-2.5 rounded-r ${style.bg}"></div>
+              </div>`;
+          }
+          return `
+            <button type="button" data-wire-idx="${idx}" class="wire-btn group h-7 flex items-center gap-2 px-1 rounded-lg hover:bg-slate-800/70 transition">
+              <span class="text-[10px] font-mono text-slate-500 w-4">${idx + 1}</span>
+              <div class="flex-1 h-3 rounded-full ${style.bg} wire-shadow group-hover:scale-y-125 transition"></div>
+              <span class="text-[9px] font-mono text-slate-400 w-16 text-right">${style.label}</span>
+            </button>`;
+        })
+        .join('');
+
+      container.querySelectorAll('.wire-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (bomb.modulesSolved[0]) return;
+          const idx = Number(btn.getAttribute('data-wire-idx'));
+          const updatedWires = bomb.wires.map((w, i) => (i === idx ? { ...w, cut: true } : w));
+          sendActionToHost({ type: 'PATCH_BOMB', patch: { wires: updatedWires } });
+
+          if (idx === bomb.targetWireIndex) {
+            solveModule(0);
+          } else {
+            registerStrike(`Fio ${idx + 1} errado!`);
+          }
+        });
+      });
+    }
+
+    function renderButtonModule(bomb) {
+      const btn = document.getElementById('bomb-big-button');
+      const colorClasses = {
+        blue: 'bg-blue-600 border-blue-900 text-white',
+        white: 'bg-slate-100 border-slate-400 text-slate-950',
+        yellow: 'bg-amber-400 border-amber-700 text-slate-950',
+        red: 'bg-red-600 border-red-950 text-white'
+      };
+      btn.className = `btn-3d w-28 h-28 rounded-full border-4 shadow-xl flex items-center justify-center font-extrabold text-xs tracking-widest uppercase select-none ${colorClasses[bomb.buttonColor]}`;
+      btn.textContent = bomb.buttonLabel;
+    }
+
+    function renderKeypadModule(bomb) {
+      const grid = document.getElementById('keypad-grid');
+      grid.innerHTML = bomb.keypadSymbols
+        .map((sym) => {
+          const pressed = state.keypadSequencePressed.includes(sym);
+          return `
+            <button type="button" data-sym="${sym}" class="sym-btn h-16 rounded-2xl border-2 font-bold text-2xl transition ${
+              pressed
+                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                : 'bg-[#161b24] hover:bg-slate-800 border-slate-700 text-white'
+            }">
+              ${sym}
+            </button>`;
+        })
+        .join('');
+
+      grid.querySelectorAll('.sym-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (bomb.modulesSolved[2]) return;
+          const sym = btn.getAttribute('data-sym');
+          if (state.keypadSequencePressed.includes(sym)) return;
+
+          const expectedNext = bomb.correctSymbolOrder[state.keypadSequencePressed.length];
+          if (sym === expectedNext) {
+            sfx.click();
+            state.keypadSequencePressed.push(sym);
+            renderKeypadModule(bomb);
+            if (state.keypadSequencePressed.length === 4) {
+              solveModule(2);
+            }
+          } else {
+            state.keypadSequencePressed = [];
+            renderKeypadModule(bomb);
+            registerStrike('Ordem de símbolos incorreta! Sequência reiniciada.');
+          }
+        });
+      });
+    }
+
+    function renderPasswordModule(bomb) {
+      const container = document.getElementById('password-wheels-container');
+      container.innerHTML = bomb.passwordWheels
+        .map((wheel, colIdx) => {
+          const currentLetter = wheel[state.passwordWheelIndices[colIdx] || 0];
+          return `
+            <div class="bg-[#161b24] border border-slate-800 rounded-xl p-1.5 flex flex-col items-center gap-1">
+              <button type="button" data-col="${colIdx}" data-dir="-1" class="pw-spin w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300">▲</button>
+              <span class="font-mono font-extrabold text-xl text-amber-400 py-1">${currentLetter}</span>
+              <button type="button" data-col="${colIdx}" data-dir="1" class="pw-spin w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300">▼</button>
+            </div>`;
+        })
+        .join('');
+
+      container.querySelectorAll('.pw-spin').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (bomb.modulesSolved[3]) return;
+          sfx.click();
+          const col = Number(btn.getAttribute('data-col'));
+          const dir = Number(btn.getAttribute('data-dir'));
+          const len = bomb.passwordWheels[col].length;
+          state.passwordWheelIndices[col] = (state.passwordWheelIndices[col] + dir + len) % len;
+          renderPasswordModule(bomb);
+        });
+      });
+    }
+
+    function renderMorseModule(bomb) {
+      const freqDisplay = document.getElementById('morse-freq-display');
+      if (freqDisplay) {
+        freqDisplay.textContent = MORSE_FREQUENCIES[state.morseFreqIndex] || MORSE_FREQUENCIES[0];
+      }
+
+      if (state.morseLoopInterval) clearInterval(state.morseLoopInterval);
+      const word = bomb.morseWord || 'CABO';
+      let charIdx = 0;
+
+      const updateMorseVisual = () => {
+        const lamp = document.getElementById('morse-led-lamp');
+        const hint = document.getElementById('morse-visual-hint');
+        if (!lamp || !hint) return;
+        const ch = word[charIdx % word.length];
+        hint.textContent = `LETRA ${(charIdx % word.length) + 1}/${word.length}: ${MORSE_TABLE[ch] || ''}`;
+        lamp.className = 'w-10 h-4 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] transition-all duration-150';
+        setTimeout(() => {
+          if (lamp) lamp.className = 'w-10 h-4 rounded-full bg-slate-800 border border-slate-700 transition-all duration-150';
+        }, 650);
+        charIdx++;
+      };
+
+      updateMorseVisual();
+      state.morseLoopInterval = setInterval(updateMorseVisual, 1500);
+    }
+
+    function renderQuickChips(role, bomb) {
+      const container = document.getElementById('quick-chips-container');
+      if (!container) return;
+
+      const chips = role === 'reader'
+        ? [
+            'Qual o Serial e Pilhas?',
+            'Quantos fios e cores?',
+            'Corta o 1º fio!',
+            'Corta o ÚLTIMO fio!',
+            'Aperta e solta rápido!',
+            'Segura e diz a cor LED!',
+            'Solta no dígito 4!',
+            'Solta no dígito 5!',
+            'Solta no dígito 1!'
+          ]
+        : [
+            `Serial: ${bomb.serial} (${bomb.isSerialOdd ? 'ÍMPAR' : 'PAR'})`,
+            `${bomb.batteries} Pilhas | ${bomb.indicatorLabel} ${bomb.indicatorLit ? 'ACESO' : 'APAGADO'}`,
+            `${bomb.wires.length} fios: ${bomb.wires.map((w) => w.color[0].toUpperCase()).join('-')}`,
+            `Botão ${bomb.buttonColor.toUpperCase()} "${bomb.buttonLabel}"`,
+            `Faixa LED: ${bomb.stripColor.toUpperCase()}`,
+            `Símbolos: ${bomb.keypadSymbols.join(' ')}`,
+            `Col 1 senha: ${bomb.passwordWheels[0].join('')}`
+          ];
+
+      container.innerHTML = chips
+        .map(
+          (text) => `
+          <button type="button" class="quick-chip px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono text-slate-200 transition">
+            ${text}
+          </button>`
+        )
+        .join('');
+
+      container.querySelectorAll('.quick-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendRadioMessage(btn.textContent.trim());
+        });
+      });
+    }
+
+    function sendRadioMessage(rawText) {
+      const text = rawText.trim().slice(0, 60);
+      if (!text || !state.roomData) return;
+      sfx.click();
+      const me = state.roomData.players?.[state.uid];
+      sendActionToHost({
+        type: 'CHAT_MSG',
+        msg: {
+          uid: state.uid,
+          nickname: me?.nickname || state.nickname,
+          avatarUrl: me?.avatarUrl || state.avatarUrl,
+          role: me?.role || 'defuser',
+          text
+        }
+      });
+    }
+
+    function renderChat() {
+      const box = document.getElementById('radio-messages');
+      if (!box) return;
+      if (!state.chatMessages.length) {
+        box.innerHTML = '<div class="text-center text-[11px] font-mono text-slate-500 py-2">Canal criptografado ativo. Envie apenas dados essenciais!</div>';
+        return;
+      }
+      box.innerHTML = state.chatMessages
+        .map((m) => {
+          const isMe = m.uid === state.uid;
+          const badgeColor = m.role === 'reader' ? 'text-emerald-400' : 'text-red-400';
+          return `
+            <div class="flex items-start gap-2.5 ${isMe ? 'flex-row-reverse' : ''}">
+              <img src="${m.avatarUrl}" class="w-7 h-7 rounded-full object-cover border border-slate-700 shrink-0" />
+              <div class="max-w-[80%] rounded-2xl px-3 py-2 border ${
+                isMe
+                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-100'
+                  : 'bg-[#161b24] border-slate-800 text-slate-100'
+              }">
+                <div class="flex items-center gap-1.5 text-[10px] font-mono mb-0.5">
+                  <span class="font-bold ${badgeColor}">${m.nickname}</span>
+                </div>
+                <p class="text-xs font-mono break-words">${m.text}</p>
+              </div>
+            </div>`;
+        })
+        .join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderGameOver() {
+      const room = state.roomData;
+      const bomb = room?.bomb;
+      const won = room?.status === 'won';
+
+      const card = document.getElementById('gameover-card');
+      const icon = document.getElementById('gameover-icon');
+      const tag = document.getElementById('gameover-tag');
+      const title = document.getElementById('gameover-title');
+      const desc = document.getElementById('gameover-desc');
+
+      if (won) {
+        card.className = 'w-full max-w-lg bg-[#11151c] border-2 border-emerald-500/50 rounded-3xl p-8 text-center shadow-2xl';
+        icon.className = 'w-20 h-20 rounded-3xl mx-auto flex items-center justify-center text-4xl mb-4 bg-emerald-500/20';
+        icon.textContent = '🎉';
+        tag.className = 'text-xs font-mono uppercase tracking-widest px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400';
+        tag.textContent = 'MISSÃO CONCLUÍDA';
+        title.textContent = 'BOMBA DESARMADA!';
+        desc.textContent = 'Sincronia impecável da dupla! Vocês neutralizaram a ameaça a tempo.';
+      } else {
+        card.className = 'w-full max-w-lg bg-[#11151c] border-2 border-red-500/50 rounded-3xl p-8 text-center shadow-2xl';
+        icon.className = 'w-20 h-20 rounded-3xl mx-auto flex items-center justify-center text-4xl mb-4 bg-red-500/20';
+        icon.textContent = '💥';
+        tag.className = 'text-xs font-mono uppercase tracking-widest px-3 py-1 rounded-full bg-red-500/15 text-red-400';
+        tag.textContent = 'FALHA CRÍTICA';
+        title.textContent = 'A BOMBA DETONOU!';
+        desc.textContent = 'O tempo acabou ou os erros atingiram o limite. Reajustem a comunicação!';
+      }
+
+      document.getElementById('gameover-time').textContent = formatTime(bomb?.remainingSeconds || 0);
+      document.getElementById('gameover-strikes').textContent = `${bomb?.strikes || 0} / ${bomb?.maxStrikes || 3}`;
+    }
+
+    // =========================================================================
+    // 5. EVENT LISTENERS DOS BOTÕES E CONTROLES DA BOMBA
+    // =========================================================================
+    document.getElementById('btn-create-room')?.addEventListener('click', () => {
+      sfx.click();
+      hostRoom(generateRoomCode());
+    });
+
+    document.getElementById('btn-join-room')?.addEventListener('click', () => {
+      const code = (document.getElementById('input-room-code')?.value || '').trim().toUpperCase();
+      if (code.length !== 4) {
+        showToast('Digite um código válido de 4 caracteres.', 'error');
+        return;
+      }
+      sfx.click();
+      joinRoom(code);
+    });
+
+    document.getElementById('btn-leave-room')?.addEventListener('click', leaveCurrentRoom);
+    document.getElementById('btn-lobby-leave-room')?.addEventListener('click', leaveCurrentRoom);
+
+    document.getElementById('btn-copy-code')?.addEventListener('click', () => {
+      if (!state.roomCode) return;
+      const temp = document.createElement('input');
+      temp.value = state.roomCode;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      temp.remove();
+      sfx.click();
+      showToast(`Código ${state.roomCode} copiado!`, 'success');
+    });
+
+    document.querySelectorAll('.diff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!state.isHost) {
+          showToast('Apenas o líder da sala altera a dificuldade.', 'info');
+          return;
+        }
+        sfx.click();
+        sendActionToHost({
+          type: 'SET_DIFFICULTY',
+          difficulty: btn.getAttribute('data-diff')
+        });
+      });
+    });
+
+    document.getElementById('btn-select-defuser')?.addEventListener('click', () => {
+      sfx.click();
+      sendActionToHost({ type: 'SELECT_ROLE', role: 'defuser' });
+    });
+
+    document.getElementById('btn-select-reader')?.addEventListener('click', () => {
+      sfx.click();
+      sendActionToHost({ type: 'SELECT_ROLE', role: 'reader' });
+    });
+
+    document.getElementById('btn-start-game')?.addEventListener('click', () => {
+      if (!state.isHost) return;
+      sfx.click();
+      sendActionToHost({ type: 'START_GAME' });
+    });
+
+    // Interação Módulo 02: O Botão (Clique vs Segurar)
+    const bigBtn = document.getElementById('bomb-big-button');
+    const stripLed = document.getElementById('button-strip-led');
+
+    const onButtonPressStart = (e) => {
+      e.preventDefault();
+      const bomb = state.roomData?.bomb;
+      if (!bomb || bomb.modulesSolved[1]) return;
+      sfx.click();
+      state.buttonIsHolding = false;
+      state.buttonHoldTimeout = setTimeout(() => {
+        state.buttonIsHolding = true;
+        const stripClasses = {
+          blue: 'h-3.5 w-24 rounded-full bg-blue-500 shadow-[0_0_12px_#3b82f6]',
+          yellow: 'h-3.5 w-24 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24]',
+          red: 'h-3.5 w-24 rounded-full bg-red-500 shadow-[0_0_12px_#ef4444]'
+        };
+        if (stripLed) stripLed.className = stripClasses[bomb.stripColor] || stripClasses.blue;
+      }, 280);
+    };
+
+    const onButtonPressEnd = (e) => {
+      e.preventDefault();
+      const bomb = state.roomData?.bomb;
+      if (!bomb || bomb.modulesSolved[1]) return;
+      if (state.buttonHoldTimeout) {
+        clearTimeout(state.buttonHoldTimeout);
+        state.buttonHoldTimeout = null;
+      }
+      if (stripLed) stripLed.className = 'h-3.5 w-24 rounded-full bg-slate-800 transition-all duration-150';
+
+      if (!state.buttonIsHolding) {
+        if (bomb.buttonAction === 'tap') {
+          solveModule(1);
+        } else {
+          registerStrike('Era necessário SEGURAR o botão e verificar a faixa LED!');
+        }
+      } else {
+        const timerStr = formatTime(bomb.remainingSeconds);
+        if (bomb.buttonAction === 'hold' && timerStr.includes(bomb.releaseDigit)) {
+          solveModule(1);
+        } else {
+          registerStrike(`Soltou no segundo errado (${timerStr})! Deveria conter o dígito ${bomb.releaseDigit}.`);
+        }
+      }
+      state.buttonIsHolding = false;
+    };
+
+    bigBtn?.addEventListener('mousedown', onButtonPressStart);
+    bigBtn?.addEventListener('mouseup', onButtonPressEnd);
+    bigBtn?.addEventListener('touchstart', onButtonPressStart, { passive: false });
+    bigBtn?.addEventListener('touchend', onButtonPressEnd, { passive: false });
+
+    // Interação Módulo 04: Confirmar Senha
+    document.getElementById('btn-submit-password')?.addEventListener('click', () => {
+      const bomb = state.roomData?.bomb;
+      if (!bomb || bomb.modulesSolved[3]) return;
+      const attempt = bomb.passwordWheels
+        .map((w, i) => w[state.passwordWheelIndices[i] || 0])
+        .join('');
+      if (attempt === bomb.targetPassword) {
+        solveModule(3);
+      } else {
+        registerStrike(`Senha "${attempt}" incorreta!`);
+      }
+    });
+
+    // Interação Módulo 05: Frequência Morse
+    document.getElementById('btn-freq-prev')?.addEventListener('click', () => {
+      sfx.click();
+      state.morseFreqIndex = (state.morseFreqIndex - 1 + MORSE_FREQUENCIES.length) % MORSE_FREQUENCIES.length;
+      const display = document.getElementById('morse-freq-display');
+      if (display) display.textContent = MORSE_FREQUENCIES[state.morseFreqIndex];
+    });
+
+    document.getElementById('btn-freq-next')?.addEventListener('click', () => {
+      sfx.click();
+      state.morseFreqIndex = (state.morseFreqIndex + 1) % MORSE_FREQUENCIES.length;
+      const display = document.getElementById('morse-freq-display');
+      if (display) display.textContent = MORSE_FREQUENCIES[state.morseFreqIndex];
+    });
+
+    document.getElementById('btn-tx-morse')?.addEventListener('click', () => {
+      const bomb = state.roomData?.bomb;
+      if (!bomb || bomb.modulesSolved[4]) return;
+      const selectedFreq = MORSE_FREQUENCIES[state.morseFreqIndex];
+      if (selectedFreq === bomb.morseTargetFreq) {
+        solveModule(4);
+      } else {
+        registerStrike(`Frequência ${selectedFreq} incorreta!`);
+      }
+    });
+
+    // Abas do Manual do Leitor
+    document.querySelectorAll('.manual-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.click();
+        const targetTab = btn.getAttribute('data-tab');
+        document.querySelectorAll('.manual-tab-btn').forEach((b) => {
+          const active = b === btn;
+          b.className = `manual-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+            active ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+          }`;
+        });
+        document.querySelectorAll('.manual-panel').forEach((panel) => {
+          panel.classList.toggle('hidden', panel.id !== `manual-panel-${targetTab}`);
+        });
+      });
+    });
+
+    // Formulário do Rádio Tático
+    document.getElementById('radio-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('radio-input');
+      if (!input) return;
+      sendRadioMessage(input.value);
+      input.value = '';
+    });
+
+    // Voltar ao Lobby após Fim de Jogo
+    document.getElementById('btn-back-lobby')?.addEventListener('click', () => {
+      sfx.click();
+      sendActionToHost({ type: 'RETURN_LOBBY' });
+    });
+  </script>
+</body>
+</html>
